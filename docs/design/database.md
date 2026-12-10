@@ -58,11 +58,45 @@ erDiagram
     QUIZZES ||--o{ SCORES : "scored in"
 ```
 
-| Database | Owner | Tables |
-|---|---|---|
-| `auth_db` | auth-service | `users` |
-| `task_db` | task-service | `tasks` (index on `user_id`) |
-| `quiz_db` | quiz-service | `quizzes`, `questions`, `scores` (index on `scores.user_id`) |
+| Database | Owner | Database login (Docker) | Tables |
+|---|---|---|---|
+| `auth_db` | auth-service | `auth_service` | `users` |
+| `task_db` | task-service | `task_service` | `tasks` (index on `user_id`) |
+| `quiz_db` | quiz-service | `quiz_service` | `quizzes`, `questions`, `scores` (index on `scores.user_id`) |
+
+## One database login per service
+
+In Docker Compose each data service connects with its own PostgreSQL login,
+and PostgreSQL itself stops it from opening another service's database:
+
+- The one-off `db-setup` step ([`docker/db/setup-logins.sh`](../../docker/db/setup-logins.sh))
+  runs as the admin login before Auth, Task and Quiz start. It creates the
+  logins `auth_service`, `task_service` and `quiz_service` (no superuser, cannot
+  create databases or logins), makes each the owner of its own database, and
+  removes PostgreSQL's default "any login may connect" right from every database.
+- Every statement is safe to repeat, and it runs on every `docker compose up`,
+  so an existing volume is upgraded too: tables created earlier by the admin
+  login are handed to the service's login.
+- Only `db` and `db-setup` know the admin password. Each service container gets
+  only its own login (`DB_USER`, `DB_PASSWORD` from `AUTH_DB_PASSWORD`,
+  `TASK_DB_PASSWORD`, `QUIZ_DB_PASSWORD` in `.env`).
+
+Check it yourself (the passwords are in `.env`):
+
+```bash
+# The task login cannot open the auth database:
+docker compose exec -e PGPASSWORD="$TASK_DB_PASSWORD" db psql -h localhost -U task_service -d auth_db -c 'SELECT * FROM users'
+# psql: error: ... FATAL:  permission denied for database "auth_db"
+# DETAIL:  User does not have CONNECT privilege.
+
+# ...but can open its own:
+docker compose exec -e PGPASSWORD="$TASK_DB_PASSWORD" db psql -h localhost -U task_service -d task_db -c 'SELECT COUNT(*) FROM tasks'
+```
+
+Run `set -a; . ./.env; set +a` first so the shell knows the passwords.
+
+On Vercel + Neon and with `npm run server` all services share one login
+(`DB_USER` or Neon's `PGUSER`); there the separation is by database only.
 
 ## Notes
 

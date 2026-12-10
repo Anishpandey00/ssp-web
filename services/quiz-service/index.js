@@ -3,14 +3,14 @@
 // one is checked against the quiz's question count.
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
-import { createService, startService } from "../shared/app.js";
+import { createService, isMain, startService } from "../shared/app.js";
 import { requireAuth, requireOwner, requireAdmin } from "../shared/auth.js";
 import { createDb } from "../shared/db.js";
 import { QUIZZES } from "./data/quizzes.js";
 
 const db = createDb(process.env.QUIZ_DB_NAME || "quiz_db");
 const { query } = db;
-const app = createService();
+const app = createService("quiz-service");
 
 async function loadQuizzes(withOrder) {
   const quizzesResult = await query("SELECT * FROM quizzes ORDER BY created_at ASC");
@@ -42,7 +42,7 @@ app.post("/api/scores/:userId", requireAuth, requireOwner, async (req, res) => {
   const { userId } = req.params;
   const { quizId, score } = req.body;
   if (typeof quizId !== "string" || !Number.isInteger(score)) {
-    return res.json({ ok: false, error: "Quiz score payload is invalid." });
+    return res.status(400).json({ ok: false, error: "Quiz score payload is invalid." });
   }
 
   // Title and question count come from the database, not the request.
@@ -52,10 +52,10 @@ app.post("/api/scores/:userId", requireAuth, requireOwner, async (req, res) => {
      WHERE q.id = $1 GROUP BY q.id`,
     [quizId]
   );
-  if (quiz.rows.length === 0) return res.json({ ok: false, error: "Quiz not found." });
+  if (quiz.rows.length === 0) return res.status(404).json({ ok: false, error: "Quiz not found." });
   const { title, total } = quiz.rows[0];
   if (score < 0 || score > total) {
-    return res.json({ ok: false, error: "Score is out of range." });
+    return res.status(400).json({ ok: false, error: "Score is out of range." });
   }
 
   const result = await query(
@@ -78,7 +78,7 @@ app.get("/api/admin/quizzes", requireAuth, requireAdmin, async (req, res) => {
 
 app.post("/api/admin/quizzes", requireAuth, requireAdmin, async (req, res) => {
   const { title, description = "" } = req.body;
-  if (!title?.trim()) return res.json({ ok: false, error: "Quiz title is required." });
+  if (!title?.trim()) return res.status(400).json({ ok: false, error: "Quiz title is required." });
 
   const result = await query(
     "INSERT INTO quizzes (id, title, description, created_at) VALUES ($1, $2, $3, $4) RETURNING *",
@@ -90,13 +90,13 @@ app.post("/api/admin/quizzes", requireAuth, requireAdmin, async (req, res) => {
 app.put("/api/admin/quizzes/:quizId", requireAuth, requireAdmin, async (req, res) => {
   const { quizId } = req.params;
   const { title, description } = req.body;
-  if (!title?.trim()) return res.json({ ok: false, error: "Title is required." });
+  if (!title?.trim()) return res.status(400).json({ ok: false, error: "Title is required." });
 
   const result = await query(
     "UPDATE quizzes SET title = $1, description = $2 WHERE id = $3 RETURNING *",
     [title.trim(), (description || "").trim(), quizId]
   );
-  if (result.rows.length === 0) return res.json({ ok: false, error: "Quiz not found." });
+  if (result.rows.length === 0) return res.status(404).json({ ok: false, error: "Quiz not found." });
   return res.json({ ok: true, quiz: result.rows[0] });
 });
 
@@ -110,10 +110,10 @@ app.post("/api/admin/quizzes/:quizId/questions", requireAuth, requireAdmin, asyn
   const { text, options, answerIndex } = req.body;
 
   if (!text?.trim() || !Array.isArray(options) || options.length < 2) {
-    return res.json({ ok: false, error: "Question text and at least 2 options are required." });
+    return res.status(400).json({ ok: false, error: "Question text and at least 2 options are required." });
   }
   if (typeof answerIndex !== "number" || answerIndex < 0 || answerIndex >= options.length) {
-    return res.json({ ok: false, error: "Invalid answer index." });
+    return res.status(400).json({ ok: false, error: "Invalid answer index." });
   }
 
   const countResult = await query("SELECT COUNT(*) FROM questions WHERE quiz_id = $1", [quizId]);
@@ -193,9 +193,12 @@ async function init() {
   }
 }
 
-startService(app, {
+// Imported by the combined Vercel function (api/index.js); started on its own
+// when run with `node quiz-service/index.js`.
+export const service = {
+  app,
   name: "quiz-service",
-  port: Number(process.env.PORT) || 4003,
   init,
   health: () => query("SELECT 1"),
-});
+};
+if (isMain(import.meta.url)) startService(app, { ...service, port: Number(process.env.PORT) || 4003 });

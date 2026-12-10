@@ -1,0 +1,25 @@
+name: Uptime check
+
+# Monitoring: every 30 minutes GitHub checks that the live site and its API
+# (including the database) answer. A failed run shows a red mark under Actions,
+# and GitHub emails whoever last changed this schedule.
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  uptime:
+    name: Live site health
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Home page and /api/health on https://ssp-web-lilac.vercel.app
+        run: node scripts/smoke-test.mjs https://ssp-web-lilac.vercel.app --health-only

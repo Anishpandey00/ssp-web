@@ -9,7 +9,9 @@ for the AI features.
 cp .env.example .env
 ```
 
-Edit `.env`: set `DB_PASSWORD` and a long random `JWT_SECRET`. To create an
+Edit `.env`: set `DB_PASSWORD`, a long random `JWT_SECRET`, and a different
+random password for each service's database login (`AUTH_DB_PASSWORD`,
+`TASK_DB_PASSWORD`, `QUIZ_DB_PASSWORD`, e.g. from `openssl rand -hex 24`). To create an
 administrator on a new database, also set `ADMIN_EMAIL` and a unique
 `ADMIN_PASSWORD` of at least 12 characters (no default admin exists).
 
@@ -32,10 +34,13 @@ with `docker compose up -d --wait` (no rebuild needed).
 | `ssp-progress` | Dashboard and Progress numbers from Task and Quiz | — |
 | `ssp-ai` | AI study plan and study tips via Ollama on the host | — |
 | `ssp-db` | PostgreSQL 16 with the three service databases; no published port | — |
+| `ssp-db-setup` | One-off step, exits when done: gives Auth, Task and Quiz their own database login | — |
 
-Compose starts them in waves: PostgreSQL and AI; then Auth, Task and Quiz once
-the database is healthy; then Progress; then the gateway once all services are
-healthy. Each service creates its own database and tables on start-up.
+Compose starts them in waves: PostgreSQL and AI; then the `db-setup` step once
+the database is healthy; then Auth, Task and Quiz once it has finished; then
+Progress; then the gateway once all services are healthy. Each service creates
+its own tables on start-up. `docker compose ps` lists the seven running
+containers; `docker compose ps -a` also shows `ssp-db-setup` as exited (0).
 
 ### Everyday commands
 

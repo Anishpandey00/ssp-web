@@ -10,8 +10,8 @@ of the project and is Accountable for it.
 | 1 | Thing Pemba Dorge (PT) | Planning & Requirements Lead | Project plan, schedule and weekly status; requirements (SRS); requirement traceability matrix (RTM); final acceptance against the requirements |
 | 2 | Chand Rishab (RC) | Design Lead | UI/UX mockups and page flow; system architecture; use case and sequence diagrams; ER diagram (one database per service); API design (20 endpoints) |
 | 3 | Pandey Anish Raj (AP) | Development Lead | React frontend; Auth, Task, Quiz and Progress services; AI service (study plan, Today's focus); security (JWT, bcrypt, parameterised SQL); bug fixes |
-| 4 | Ayer Ritika (RA) | Testing (QA) Lead | Test plan and manual test cases; 28 automated unit tests; integration and fault-tolerance tests; retest and sign-off of every bug fix |
-| 5 | Bashyal Sapana (SB) | DevOps & Cloud Lead | Docker images and Docker Compose (7 containers); nginx gateway and Docker networks; GitHub Actions CI; Azure Container Apps deployment |
+| 4 | Ayer Ritika (RA) | Testing (QA) Lead | Test plan and manual test cases; 36 automated unit tests; integration and fault-tolerance tests; retest and sign-off of every bug fix |
+| 5 | Bashyal Sapana (SB) | DevOps & Cloud Lead | Docker images and Docker Compose (7 containers); nginx gateway and Docker networks; GitHub Actions CI/CD; Vercel deployment and uptime monitoring; Azure Container Apps deployment |
 | 6 | Oli Shubhash (OS) | Documentation & Delivery Lead | README and setup / network guides; final report; presentation slides; live demo and final submission |
 
 ## RACI matrix
@@ -35,13 +35,13 @@ blank = not involved.
 | | AI service: study plan and Today's focus (Ollama) | C | C | **A/R** | I | I | |
 | | Security: JWT checks, bcrypt, parameterised SQL | | | **A/R** | C | C | |
 | **Testing** | Test plan and manual test cases | C | | I | **A/R** | | |
-| | Automated unit tests (28 tests, `node:test`) | | | C | **A/R** | I | |
+| | Automated unit tests (36 tests, `node:test`) | | | C | **A/R** | I | |
 | | Integration and fault-tolerance tests | | | | **A/R** | C | |
 | | Bug fixing, closed only after retest | I | | R | **A** | | |
 | | Acceptance check against the requirements | **A** | | | R | | I |
 | **DevOps & deployment** | Docker images and Compose (7 containers, health checks) | | | C | I | **A/R** | |
 | | nginx API gateway and Docker networks | | C | C | | **A/R** | |
-| | CI pipeline (GitHub Actions) | | | I | C | **A/R** | |
+| | CI/CD pipeline and Vercel deployment | | | I | C | **A/R** | |
 | | Azure Container Apps deployment | I | | I | I | **A/R** | I |
 | **Documentation & delivery** | README, setup and network guides | | | C | | C | **A/R** |
 | | Final report and presentation slides | C | C | C | C | C | **A/R** |

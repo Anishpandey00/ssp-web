@@ -1,9 +1,13 @@
 // Express setup shared by every Smart Study Planner service.
 import express from "express";
+import { realpathSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { jwtSecret } from "./auth.js";
+import { requestLogger } from "./request-log.js";
 
-export function createService() {
+export function createService(name) {
   const app = express();
+  app.use(requestLogger(name));
 
   // Express 4 does not catch errors thrown by async handlers; without this a
   // failed query becomes an unhandled rejection that stops the whole process.
@@ -26,9 +30,9 @@ export function createService() {
   return app;
 }
 
-// Adds /health, the 404 and error handlers, runs `init`, then listens.
-// The process exits if start-up fails, so Docker or Azure restarts it.
-export function startService(app, { name, port, init, health }) {
+// Adds /health and the 404 and error handlers. A service that runs on its own
+// gets these from startService; the combined Vercel function adds its own.
+export function finishService(app, { name, health }) {
   app.get("/health", async (req, res) => {
     try {
       if (health) await health();
@@ -37,17 +41,41 @@ export function startService(app, { name, port, init, health }) {
       res.status(503).json({ ok: false, service: name });
     }
   });
+  app.use(notFound);
+  app.use(errorHandler(name));
+  return app;
+}
 
-  app.use((req, res) => res.status(404).json({ ok: false, error: "Not found." }));
+export function notFound(req, res) {
+  res.status(404).json({ ok: false, error: "Not found." });
+}
 
+export function errorHandler(name) {
   // eslint-disable-next-line no-unused-vars
-  app.use((err, req, res, next) => {
+  return (err, req, res, next) => {
     if (err.type === "entity.parse.failed") {
       return res.status(400).json({ ok: false, error: "Request body is not valid JSON." });
     }
     console.error(`[${name}]`, err);
     return res.status(500).json({ ok: false, error: "Something went wrong. Please try again." });
-  });
+  };
+}
+
+// True when this file was started with `node <file>` rather than imported
+// (the combined Vercel function imports every service without starting it).
+export function isMain(moduleUrl) {
+  if (!process.argv[1]) return false;
+  try {
+    return pathToFileURL(realpathSync(process.argv[1])).href === moduleUrl;
+  } catch {
+    return false;
+  }
+}
+
+// Adds /health, the 404 and error handlers, runs `init`, then listens.
+// The process exits if start-up fails, so Docker or Azure restarts it.
+export function startService(app, { name, port, init, health }) {
+  finishService(app, { name, health });
 
   Promise.resolve()
     .then(() => jwtSecret())

@@ -72,7 +72,8 @@ All settings come from environment variables (see [`.env.example`](../../.env.ex
 | Variable | Used by | Purpose |
 |---|---|---|
 | `JWT_SECRET` | all | Signs and verifies login tokens (must be the same everywhere) |
-| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` | auth, task, quiz | PostgreSQL connection |
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` | auth, task, quiz | PostgreSQL connection. In Docker Compose each service gets its own login here (`auth_service`, `task_service`, `quiz_service`); `.env`'s `DB_USER`/`DB_PASSWORD` is the admin login used only by `db` and `db-setup` |
+| `AUTH_DB_PASSWORD`, `TASK_DB_PASSWORD`, `QUIZ_DB_PASSWORD` | Docker Compose | Passwords of the three service logins (see [database design](../design/database.md#one-database-login-per-service)) |
 | `AUTH_DB_NAME`, `TASK_DB_NAME`, `QUIZ_DB_NAME` | auth, task, quiz | Each service's own database |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | auth | Optional first administrator |
 | `TASK_SERVICE_URL`, `QUIZ_SERVICE_URL` | progress, ai | Where to reach Task and Quiz |

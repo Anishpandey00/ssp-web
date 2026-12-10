@@ -1,14 +1,29 @@
-name: Project checks
+name: CI/CD
+
+# Every push to main and every pull request runs the checks and the
+# integration test. A push to main that passes both also publishes the Docker
+# images and deploys the site to Vercel.
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
 permissions:
   contents: read
+
+# A newer push to the same pull request cancels the older run. Runs on main are
+# never cancelled, so a deployment is never stopped half way.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # 1. Continuous integration: fast checks on the code itself.
   check:
-    name: Tests, build and config
+    name: Unit tests, build and config
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -16,27 +31,108 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
-      - run: npm run build
+      - name: Unit tests
+        run: npm test
+      - name: Production build
+        run: npm run build
       - run: npm ci --prefix services
-      - run: for f in services/shared/*.js services/*/*.js; do node --check "$f"; done
+      - name: Syntax-check every service, the Vercel function and the scripts
+        run: for f in services/shared/*.js services/*/*.js api/*.js scripts/*.mjs; do node --check "$f"; done
       - name: Validate Compose file
         env:
           DB_PASSWORD: ci-placeholder-not-a-real-password
+          AUTH_DB_PASSWORD: ci-placeholder-auth-db-password
+          TASK_DB_PASSWORD: ci-placeholder-task-db-password
+          QUIZ_DB_PASSWORD: ci-placeholder-quiz-db-password
           JWT_SECRET: ci-placeholder-not-a-real-secret
-        run: |
-          docker compose config --quiet
+        run: docker compose config --quiet
 
-  docker:
-    name: Build Docker images
+  # 2. Integration test: the real 7-container stack, tested through the gateway.
+  #    On main, the tested images are then published (continuous delivery).
+  integration:
+    name: Integration test and Docker images
     runs-on: ubuntu-latest
     needs: check
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    env:
+      DB_PASSWORD: ci-placeholder-not-a-real-password
+      AUTH_DB_PASSWORD: ci-placeholder-auth-db-password
+      TASK_DB_PASSWORD: ci-placeholder-task-db-password
+      QUIZ_DB_PASSWORD: ci-placeholder-quiz-db-password
+      JWT_SECRET: ci-placeholder-not-a-real-secret
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Build all images
-        env:
-          DB_PASSWORD: ci-placeholder-not-a-real-password
-          JWT_SECRET: ci-placeholder-not-a-real-secret
         run: docker compose build
+      - name: Start all 7 containers and wait until they are healthy
+        run: docker compose up -d --wait --wait-timeout 180
+      - name: Smoke test through the nginx gateway
+        run: node scripts/smoke-test.mjs http://localhost:3000
+      - name: Container status and logs
+        if: always()
+        run: |
+          docker compose ps
+          docker compose logs --no-color --tail 100
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v
       - name: Build Azure frontend image
         run: docker build -f docker/frontend.azure.Dockerfile -t ssp-frontend-azure:ci .
+      - name: Publish images to GitHub Container Registry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          # Version from package.json plus the commit, e.g. 1.0.0-a1b2c3d.
+          tag="$(jq -r .version package.json)-${GITHUB_SHA::7}"
+          for image in ssp-frontend ssp-auth-service ssp-task-service ssp-quiz-service ssp-progress-service ssp-ai-service; do
+            for t in "$tag" main; do
+              docker tag "$image" "ghcr.io/$owner/$image:$t"
+              docker push --quiet "ghcr.io/$owner/$image:$t"
+            done
+          done
+          echo "Published 6 images to ghcr.io/$owner tagged \`$tag\` and \`main\`." >> "$GITHUB_STEP_SUMMARY"
+
+  # 3. Continuous deployment: main goes live on Vercel once everything passed.
+  deploy:
+    name: Deploy to Vercel (production)
+    runs-on: ubuntu-latest
+    needs: integration
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://ssp-web-lilac.vercel.app
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    env:
+      # Which Vercel team and project to deploy to (identifiers, not secrets).
+      VERCEL_ORG_ID: team_kKt3tECd9XOM6gkBZbIBPQTL
+      VERCEL_PROJECT_ID: prj_bNl45LHXxMZ1hZfTGLLNuJpb19Ri
+      SITE_URL: https://ssp-web-lilac.vercel.app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Deploy with the Vercel CLI
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error::Add a VERCEL_TOKEN repository secret (Settings > Secrets and variables > Actions) so CI can deploy."
+            exit 1
+          fi
+          url="$(npx --yes vercel@67 deploy --prod --yes --token "$VERCEL_TOKEN")"
+          echo "Deployed $url and set it live at $SITE_URL." >> "$GITHUB_STEP_SUMMARY"
+      - name: Check the live site after the deployment
+        run: node scripts/smoke-test.mjs "$SITE_URL" --health-only

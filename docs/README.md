@@ -2,10 +2,10 @@
 
 | Section | Documents |
 |---|---|
-| **Planning** | [Project plan](planning/project-plan.md) · [Requirements and traceability](planning/requirements.md) · [Team and RACI](planning/team-and-raci.md) |
+| **Planning** | [Project plan](planning/project-plan.md) · [Requirements and traceability](planning/requirements.md) · [Team and RACI](planning/team-and-raci.md) · [How we used AI tools](planning/ai-use.md) |
 | **Design** | [Architecture](design/architecture.md) · [Database](design/database.md) · [API reference](design/api.md) · [UI design](design/ui.md) |
 | **Implementation** | [Backend](implementation/backend.md) · [Frontend](implementation/frontend.md) · [Testing](implementation/testing.md) |
-| **Deployment** | [Running locally](deployment/local.md) · [Azure](deployment/azure.md) · [Container network](deployment/network.md) |
+| **Deployment** | [DevOps and CI/CD](deployment/devops.md) · [Vercel (live site)](deployment/vercel.md) · [Running locally](deployment/local.md) · [Azure](deployment/azure.md) · [Container network](deployment/network.md) |
 
 ## Deliverables
 

@@ -18,8 +18,12 @@ changing code.
    npm test
    npm run build
    docker compose config --quiet
+   docker compose up -d --build --wait && npm run smoke
    ```
-5. Open a pull request using the template. The **Project checks** workflow must pass.
+5. Open a pull request using the template. The **CI/CD** workflow must pass:
+   it runs the same checks and the smoke test on the full container stack.
+6. After the merge, the workflow deploys `main` to the live site on Vercel. Check
+   the run under **Actions** (see [DevOps](docs/deployment/devops.md)).
 
 ## Guidelines
 

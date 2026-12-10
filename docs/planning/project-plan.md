@@ -64,6 +64,6 @@ The full commit history on GitHub shows each step.
 ## Ways of working
 
 - `main` holds the working version; larger changes go through a branch and pull request.
-- Every push to `main` and every pull request runs the **Project checks** workflow.
+- Every push to `main` and every pull request runs the **CI/CD** workflow (tests, then the full container stack); `main` is deployed to Vercel automatically once it passes.
 - Requirements, owners and test results are kept up to date in the RTM workbook.
 - Roles and responsibilities are listed in [Team and RACI](team-and-raci.md).

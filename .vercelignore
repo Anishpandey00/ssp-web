@@ -1,0 +1,12 @@
+# Files Vercel does not need to build and run the site (keeps deploy uploads small).
+# Vercel needs: index.html, src/, public/, api/, services/, package*.json,
+# vite.config.js and vercel.json.
+.github/
+deploy/
+docker/
+docs/
+scripts/
+tests/
+dist/
+docker-compose.yml
+*.md

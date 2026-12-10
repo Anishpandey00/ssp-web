@@ -1,7 +1,7 @@
 // Task service: a student's study tasks. Owns task_db (tasks).
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
-import { createService, startService } from "../shared/app.js";
+import { createService, isMain, startService } from "../shared/app.js";
 import { requireAuth, requireOwner } from "../shared/auth.js";
 import { createDb } from "../shared/db.js";
 import { dueDateError } from "../shared/due-date.js";
@@ -9,7 +9,7 @@ import { dueDateError } from "../shared/due-date.js";
 const PRIORITIES = ["HIGH", "MEDIUM", "LOW"];
 const db = createDb(process.env.TASK_DB_NAME || "task_db");
 const { query } = db;
-const app = createService();
+const app = createService("task-service");
 
 function listTasks(userId) {
   return query("SELECT * FROM tasks WHERE user_id = $1 ORDER BY created_at DESC", [userId]);
@@ -48,7 +48,7 @@ app.get("/api/tasks/:userId", requireAuth, requireOwner, async (req, res) => {
 app.post("/api/tasks/:userId", requireAuth, requireOwner, async (req, res) => {
   const { userId } = req.params;
   const { task, error } = parseTask(req.body);
-  if (error) return res.json({ ok: false, error });
+  if (error) return res.status(400).json({ ok: false, error });
 
   const result = await query(
     `INSERT INTO tasks (id, user_id, title, subject, due_date, priority, completed, created_at)
@@ -61,10 +61,10 @@ app.post("/api/tasks/:userId", requireAuth, requireOwner, async (req, res) => {
 app.put("/api/tasks/:userId/:taskId", requireAuth, requireOwner, async (req, res) => {
   const { userId, taskId } = req.params;
   const current = await query("SELECT due_date FROM tasks WHERE id = $1 AND user_id = $2", [taskId, userId]);
-  if (current.rows.length === 0) return res.json({ ok: false, error: "Task not found." });
+  if (current.rows.length === 0) return res.status(404).json({ ok: false, error: "Task not found." });
 
   const { task, error } = parseTask(req.body, current.rows[0].due_date);
-  if (error) return res.json({ ok: false, error });
+  if (error) return res.status(400).json({ ok: false, error });
 
   const result = await query(
     `UPDATE tasks SET title = $1, subject = $2, due_date = $3, priority = $4
@@ -80,7 +80,7 @@ app.patch("/api/tasks/:userId/:taskId/toggle", requireAuth, requireOwner, async 
     "UPDATE tasks SET completed = NOT completed WHERE id = $1 AND user_id = $2 RETURNING *",
     [taskId, userId]
   );
-  if (result.rows.length === 0) return res.json({ ok: false, error: "Task not found." });
+  if (result.rows.length === 0) return res.status(404).json({ ok: false, error: "Task not found." });
   return res.json({ ok: true, tasks: (await listTasks(userId)).rows });
 });
 
@@ -119,9 +119,12 @@ async function init() {
   await query("CREATE INDEX IF NOT EXISTS tasks_user_id_idx ON tasks (user_id)");
 }
 
-startService(app, {
+// Imported by the combined Vercel function (api/index.js); started on its own
+// when run with `node task-service/index.js`.
+export const service = {
+  app,
   name: "task-service",
-  port: Number(process.env.PORT) || 4002,
   init,
   health: () => query("SELECT 1"),
-});
+};
+if (isMain(import.meta.url)) startService(app, { ...service, port: Number(process.env.PORT) || 4002 });

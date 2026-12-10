@@ -12,10 +12,15 @@ All requests go through the gateway at `/api/...` on the frontend's origin
   - *User*: any valid token.
   - *Owner*: valid token **and** `:userId` must be the caller's own ID.
   - *Admin*: valid token with admin rights.
-- **Responses:** every response has `ok: true | false`. Failures carry an `error` message.
-  - `401` missing or invalid token · `403` not the owner / not an admin
-  - Validation errors return `200` with `ok: false` (the UI shows `error` as is),
-    except the AI service, which uses `400`, `429`, `502` and `503`.
+- **Responses:** every response has `ok: true | false`. Failures carry an `error`
+  message, which the UI shows as is, and an HTTP status that says what went wrong:
+  - `400` invalid input (missing title, bad email, score out of range, …)
+  - `401` missing or invalid token, or wrong email or password at log-in
+  - `403` not the owner / not an admin / changing your own admin status
+  - `404` the task, quiz or user does not exist, or the path is unknown
+  - `409` an account with that email already exists
+  - `429` too many AI requests · `502` unusable AI answer · `503` a service or Ollama is unavailable
+  - `500` unexpected server error
 - **Health:** `GET /api/health` answers from the gateway; each service also has `GET /health`
   (not routed by the gateway).
 

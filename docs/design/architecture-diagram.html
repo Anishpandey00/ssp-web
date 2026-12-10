@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>body{margin:0}</style>
+<title>Smart Study Planner Architecture</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  /* Layout: one reading column; each figure sits in its own bordered, horizontally scrollable frame.
+     Look follows the SSP final deck: white, Arial, navy headings, one colour per service. */
+  :root {
+    --sans: Arial, "Helvetica Neue", Helvetica, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --bg: #FFFFFF;
+    --fg: #1E293B;
+    --muted: #475569;
+    --faint: #64748B;
+    --edge: #475569;
+    --line: #94A3B8;
+    --hair: #D5DCE5;
+    --surface: #F1F5F9;
+    --surface2: #F8FAFC;
+    --navy: #1F3A5F;
+    --gw: #0E7490;   --gw-t: #E3F2F6;
+    --auth: #2F64AD; --auth-t: #E8EFF9;
+    --task: #2E7D4F; --task-t: #E7F3EC;
+    --quiz: #B45309; --quiz-t: #FBEEDD;
+    --prog: #6D46B8; --prog-t: #F0EAFA;
+    --ai: #B8336F;   --ai-t: #FBE9F1;
+    --ok: #2E7D4F;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0F1623; --fg: #E2E8F0; --muted: #A7B4C6; --faint: #8796AC; --edge: #93A3BA;
+      --line: #5B6B82; --hair: #2A3547; --surface: #182233; --surface2: #131C2A; --navy: #A9C4EA;
+      --gw: #55B9D2;   --gw-t: #0F2E36;
+      --auth: #86ACEE; --auth-t: #17253D;
+      --task: #6FC692; --task-t: #13291D;
+      --quiz: #EBA65E; --quiz-t: #33240F;
+      --prog: #B198EE; --prog-t: #231B3A;
+      --ai: #EE89B7;   --ai-t: #371728;
+      --ok: #6FC692;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0F1623; --fg: #E2E8F0; --muted: #A7B4C6; --faint: #8796AC; --edge: #93A3BA;
+    --line: #5B6B82; --hair: #2A3547; --surface: #182233; --surface2: #131C2A; --navy: #A9C4EA;
+    --gw: #55B9D2;   --gw-t: #0F2E36;
+    --auth: #86ACEE; --auth-t: #17253D;
+    --task: #6FC692; --task-t: #13291D;
+    --quiz: #EBA65E; --quiz-t: #33240F;
+    --prog: #B198EE; --prog-t: #231B3A;
+    --ai: #EE89B7;   --ai-t: #371728;
+    --ok: #6FC692;
+    color-scheme: dark;
+  }
+
+  body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; }
+  .wrap {
+    max-width: 1240px; margin: 0 auto;
+    padding-block: 40px 64px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  header h1 { font-size: clamp(26px, 4vw, 34px); color: var(--navy); margin: 0 0 12px; text-wrap: balance; }
+  .lede { font-size: 17px; line-height: 1.55; max-width: 72ch; margin: 0 0 10px; }
+  .meta { font-size: 13px; color: var(--faint); margin: 0; }
+  section { margin-top: 48px; }
+  h2 { font-size: 21px; color: var(--navy); margin: 0 0 6px; text-wrap: balance; }
+  .sub { color: var(--muted); max-width: 78ch; margin: 0 0 16px; line-height: 1.5; }
+  figure { margin: 0; }
+  .scroll { overflow-x: auto; border: 1px solid var(--hair); border-radius: 8px; background: var(--bg); padding: 16px; }
+  .scroll svg { display: block; width: 100%; min-width: 920px; height: auto; }
+  figcaption { margin-top: 10px; font-size: 14px; color: var(--muted); max-width: 92ch; line-height: 1.55; }
+  code { font-family: var(--mono); font-size: 0.9em; background: var(--surface); padding: 1px 5px; border-radius: 3px; }
+
+  dl.decisions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 44px; margin: 0; }
+  dl.decisions > div { min-width: 0; border-top: 1px solid var(--hair); padding-top: 12px; }
+  dl.decisions dt { font-weight: 700; margin-bottom: 5px; }
+  dl.decisions dd { margin: 0; line-height: 1.55; }
+  @media (max-width: 720px) { dl.decisions { grid-template-columns: 1fr; } }
+
+  /* Diagram styling (SVG elements take colours from the tokens above) */
+  .d { font-family: var(--sans); }
+  .d text { fill: var(--fg); font-size: 12px; }
+  .d .tb { font-weight: 700; font-size: 14px; }
+  .d .th { font-weight: 700; font-size: 16px; fill: var(--navy); }
+  .d .tm { fill: var(--muted); }
+  .d .ts { font-size: 11px; }
+  .d .tc { font-family: var(--mono); font-size: 11px; }
+  .d .mid { text-anchor: middle; }
+  .d .c-navy { fill: var(--navy); }
+  .d .c-gw { fill: var(--gw); }
+  .d .c-auth { fill: var(--auth); }
+  .d .c-task { fill: var(--task); }
+  .d .c-quiz { fill: var(--quiz); }
+  .d .c-prog { fill: var(--prog); }
+  .d .c-ai { fill: var(--ai); }
+  .d .b-plain { fill: var(--bg); stroke: var(--navy); stroke-width: 1.5; }
+  .d .b-gw { fill: var(--gw-t); stroke: var(--gw); stroke-width: 1.5; }
+  .d .b-auth { fill: var(--auth-t); stroke: var(--auth); stroke-width: 1.5; }
+  .d .b-task { fill: var(--task-t); stroke: var(--task); stroke-width: 1.5; }
+  .d .b-quiz { fill: var(--quiz-t); stroke: var(--quiz); stroke-width: 1.5; }
+  .d .b-prog { fill: var(--prog-t); stroke: var(--prog); stroke-width: 1.5; }
+  .d .b-ai { fill: var(--ai-t); stroke: var(--ai); stroke-width: 1.5; }
+  .d .b-ext { fill: var(--bg); stroke: var(--ai); stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .d .b-db { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+  .d .b-group { fill: var(--surface2); stroke: var(--line); stroke-width: 1.25; }
+  .d .b-note { fill: var(--surface); stroke: var(--line); stroke-width: 1; }
+  .d .b-off { fill: var(--bg); stroke: var(--line); stroke-width: 1.25; stroke-dasharray: 4 3; }
+  .d .band { fill: var(--surface); stroke: none; }
+  .d .region { fill: none; stroke: var(--line); stroke-width: 1.25; stroke-dasharray: 7 5; }
+  .d .frame { fill: none; stroke: var(--line); stroke-width: 1.25; }
+  .d .frame-dash { fill: none; stroke: var(--line); stroke-width: 1; stroke-dasharray: 4 4; }
+  .d .e { fill: none; stroke: var(--edge); stroke-width: 1.5; }
+  .d .e-dash { stroke-dasharray: 5 4; }
+  .d .ah, .d .dot { fill: var(--edge); stroke: none; }
+  .d .life { fill: none; stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 4; }
+  .d .sep { fill: none; stroke: var(--hair); stroke-width: 1; }
+  .d .st-live { fill: var(--ok); }
+  .d .st-off { fill: var(--faint); }
+  .d .st-local { fill: var(--navy); }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <h1>Smart Study Planner Architecture</h1>
+    <p class="lede">A React single-page app in front of five Express microservices. One nginx container serves the app and acts as the API gateway, and PostgreSQL holds one database per service that stores data. The whole system runs as seven Docker containers on two networks.</p>
+    <p class="meta">Team D. Drawn from the <code>main</code> branch (commit a9d4e05), 26 November 2026. React 18 and Vite, Node.js 22 and Express, PostgreSQL 16, nginx, Docker Compose, GitHub Actions.</p>
+  </header>
+
+  <section aria-labelledby="h-overview">
+    <h2 id="h-overview">System overview</h2>
+    <p class="sub">Every request enters through the gateway on port 3000. Solid arrows are HTTP or SQL calls; the dashed arrow is optional.</p>
+    <figure>
+      <div class="scroll">
+        <svg class="d" viewBox="0 0 1220 668" role="img" aria-label="Seven Docker containers on two networks. The browser reaches only the nginx gateway on port 3000, which routes each /api path to one of five services: Auth, Task, Quiz, Progress and AI. Progress and AI call Task and Quiz over internal HTTP. Auth, Task and Quiz each own a database on one PostgreSQL server on an internal network. AI optionally calls Ollama on the host computer.">
+          <defs>
+            <marker id="f1-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path class="ah" d="M0,0 L10,5 L0,10 z"/>
+            </marker>
+          </defs>
+
+          <!-- Browser and the one published port -->
+          <text x="32" y="88" class="tm" font-weight="700">Docker Compose: 7 containers</text>
+          <rect class="b-plain" x="420" y="16" width="200" height="52" rx="6"/>
+          <text x="520" y="38" class="tb mid c-navy">Browser</text>
+          <text x="520" y="56" class="tm mid">student or admin</text>
+          <path class="e" d="M520 68 V129" marker-end="url(#f1-arr)"/>
+          <text x="532" y="90" class="tm">localhost:3000, the only published port</text>
+
+          <!-- ssp-frontend-net -->
+          <rect class="region" x="32" y="100" width="976" height="340" rx="10"/>
+          <text x="48" y="122"><tspan font-weight="700">ssp-frontend-net</tspan><tspan class="tm">, bridge network</tspan></text>
+
+          <!-- Gateway -->
+          <rect class="b-gw" x="300" y="132" width="440" height="62" rx="6"/>
+          <text x="520" y="157" class="tb mid c-gw">Gateway: ssp-frontend (nginx)</text>
+          <text x="520" y="178" class="mid">serves the React app and sends each /api/… path to its service</text>
+
+          <!-- Gateway fan-out -->
+          <path class="e" d="M520 194 V222 M136 222 H904"/>
+          <path class="e" d="M136 222 V249" marker-end="url(#f1-arr)"/>
+          <path class="e" d="M328 222 V249" marker-end="url(#f1-arr)"/>
+          <path class="e" d="M520 222 V249" marker-end="url(#f1-arr)"/>
+          <path class="e" d="M712 222 V249" marker-end="url(#f1-arr)"/>
+          <path class="e" d="M904 222 V249" marker-end="url(#f1-arr)"/>
+
+          <!-- Services -->
+          <rect class="b-auth" x="48" y="252" width="176" height="120" rx="6"/>
+          <text x="62" y="276" class="tb c-auth">Auth</text>
+          <text x="62" y="295" class="tm">log in, issues the JWT</text>
+          <text x="62" y="318" class="tc">/api/register</text>
+          <text x="62" y="334" class="tc">/api/login</text>
+          <text x="62" y="350" class="tc">/api/admin/users</text>
+
+          <rect class="b-task" x="240" y="252" width="176" height="120" rx="6"/>
+          <text x="254" y="276" class="tb c-task">Task</text>
+          <text x="254" y="295" class="tm">study tasks, due dates</text>
+          <text x="254" y="318" class="tc">/api/tasks</text>
+
+          <rect class="b-quiz" x="432" y="252" width="176" height="120" rx="6"/>
+          <text x="446" y="276" class="tb c-quiz">Quiz</text>
+          <text x="446" y="295" class="tm">quizzes and scores</text>
+          <text x="446" y="318" class="tc">/api/quizzes</text>
+          <text x="446" y="334" class="tc">/api/scores</text>
+          <text x="446" y="350" class="tc">/api/admin/quizzes</text>
+
+          <rect class="b-prog" x="624" y="252" width="176" height="120" rx="6"/>
+          <text x="638" y="276" class="tb c-prog">Progress</text>
+          <text x="638" y="295" class="tm">dashboard numbers</text>
+          <text x="638" y="318" class="tc">/api/progress</text>
+          <text x="638" y="358" class="ts tm">no database</text>
+
+          <rect class="b-ai" x="816" y="252" width="176" height="120" rx="6"/>
+          <text x="830" y="276" class="tb c-ai">AI</text>
+          <text x="830" y="295" class="tm">study plan and tips</text>
+          <text x="830" y="318" class="tc">/api/ai/study-plan</text>
+          <text x="830" y="334" class="tc">/api/ai/study-tips</text>
+          <text x="830" y="358" class="ts tm">no database</text>
+
+          <!-- Internal calls: Progress and AI ask Task and Quiz -->
+          <path class="e" d="M712 372 V404 M904 372 V404 H528"/>
+          <path class="e" d="M512 404 H392 V375" marker-end="url(#f1-arr)"/>
+          <path class="e" d="M584 404 V375" marker-end="url(#f1-arr)"/>
+          <circle class="dot" cx="712" cy="404" r="3"/>
+          <circle class="dot" cx="584" cy="404" r="3"/>
+          <text x="600" y="428" class="tm">internal HTTP calls: forward the student's JWT, give up after 3 s</text>
+
+          <!-- Ollama on the host -->
+          <path class="e e-dash" d="M992 312 H1029" marker-end="url(#f1-arr)"/>
+          <text x="1011" y="304" class="ts tm mid">asks</text>
+          <rect class="b-ext" x="1032" y="252" width="172" height="120" rx="6"/>
+          <text x="1046" y="276" class="tb c-ai">Ollama</text>
+          <text x="1046" y="295" class="tm">on the host computer</text>
+          <text x="1046" y="318" class="tc">qwen2.5:7b</text>
+          <text x="1046" y="334" class="tc">port 11434</text>
+          <text x="1046" y="358" class="ts tm">optional, may be off</text>
+
+          <!-- Data services to their databases -->
+          <path class="e" d="M136 372 V527" marker-end="url(#f1-arr)"/>
+          <path class="e" d="M328 372 V527" marker-end="url(#f1-arr)"/>
+          <path class="e" d="M520 372 V527" marker-end="url(#f1-arr)"/>
+          <text x="144" y="457" class="ts tm">SQL, port 5432</text>
+
+          <!-- ssp-backend-net -->
+          <rect class="region" x="32" y="464" width="592" height="188" rx="10"/>
+          <text x="48" y="643"><tspan font-weight="700">ssp-backend-net</tspan><tspan class="tm">, internal: no internet access, no published port</tspan></text>
+
+          <rect class="b-db" x="48" y="496" width="560" height="124" rx="6"/>
+          <path class="b-auth" d="M58 536 V584 A78 8 0 0 0 214 584 V536"/>
+          <ellipse class="b-auth" cx="136" cy="536" rx="78" ry="8"/>
+          <text x="136" y="563" class="tc mid" font-weight="700">auth_db</text>
+          <text x="136" y="579" class="ts tm mid">users</text>
+
+          <path class="b-task" d="M250 536 V584 A78 8 0 0 0 406 584 V536"/>
+          <ellipse class="b-task" cx="328" cy="536" rx="78" ry="8"/>
+          <text x="328" y="563" class="tc mid" font-weight="700">task_db</text>
+          <text x="328" y="579" class="ts tm mid">tasks</text>
+
+          <path class="b-quiz" d="M442 536 V584 A78 8 0 0 0 598 584 V536"/>
+          <ellipse class="b-quiz" cx="520" cy="536" rx="78" ry="8"/>
+          <text x="520" y="563" class="tc mid" font-weight="700">quiz_db</text>
+          <text x="520" y="579" class="ts tm mid">quizzes, questions, scores</text>
+
+          <text x="328" y="610" class="tm mid">ssp-db: one PostgreSQL 16 server, data in volume ssp-db-data</text>
+
+          <!-- Who can reach the database -->
+          <text x="656" y="500" class="tb">Who can reach the database</text>
+          <text x="656" y="524">Auth, Task and Quiz join both networks.</text>
+          <text x="656" y="544">The gateway, Progress and AI are only on</text>
+          <text x="656" y="564">ssp-frontend-net, so they cannot reach it.</text>
+        </svg>
+      </div>
+      <figcaption>Each service is its own container (<code>auth-service</code>, <code>task-service</code>, <code>quiz-service</code>, <code>progress-service</code>, <code>ai-service</code>, all on port 4000 inside Docker). Progress calls <code>/internal/tasks/:id/summary</code> and <code>/internal/scores/:id</code>; AI calls <code>/api/tasks/:id</code> and <code>/internal/scores/:id</code>, and reaches Ollama at <code>host.docker.internal:11434</code>.</figcaption>
+    </figure>
+  </section>
+
+  <section aria-labelledby="h-decisions">
+    <h2 id="h-decisions">Design decisions</h2>
+    <p class="sub">The choices the diagram above encodes, and why each was made.</p>
+    <dl class="decisions">
+      <div>
+        <dt>One entry point</dt>
+        <dd>Only the gateway publishes a port. The browser talks to one origin, so there are no CORS problems. nginx looks service names up again every 10 s, so it keeps running while a service restarts.</dd>
+      </div>
+      <div>
+        <dt>Token checked by every service</dt>
+        <dd>Auth issues a JWT, and each service verifies it with the shared <code>JWT_SECRET</code>, so Auth is not on every request's path. Internal calls forward the student's own token.</dd>
+      </div>
+      <div>
+        <dt>Database per service</dt>
+        <dd>Auth, Task and Quiz each own a database on one PostgreSQL server and can change their schema alone. No foreign keys cross service boundaries.</dd>
+      </div>
+      <div>
+        <dt>Network segmentation</dt>
+        <dd><code>ssp-backend-net</code> is internal, with no published port and no internet route. Only the three data services join it.</dd>
+      </div>
+      <div>
+        <dt>Graceful degradation</dt>
+        <dd>Internal calls stop after 3 s. If Quiz is down, Progress still returns the task numbers. If Ollama is off, study tips fall back to rule-based tips.</dd>
+      </div>
+      <div>
+        <dt>Ordered start-up</dt>
+        <dd>Health checks start the database and AI first, then Auth, Task and Quiz, then Progress, and the gateway last.</dd>
+      </div>
+      <div>
+        <dt>One image per service</dt>
+        <dd><code>services/Dockerfile</code> builds any service with <code>--build-arg SERVICE=…</code>, copying only the shared code and that service's folder.</dd>
+      </div>
+      <div>
+        <dt>Checked on every push</dt>
+        <dd>GitHub Actions runs the unit tests, the frontend build, a syntax check of every service and a Compose file check, then builds all the Docker images.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section aria-labelledby="h-flow">
+    <h2 id="h-flow">Request flow: logging in and loading progress</h2>
+    <p class="sub">How one page load crosses services. The token from step 1 is what every later call carries.</p>
+    <figure>
+      <div class="scroll">
+        <svg class="d" viewBox="0 0 1220 752" role="img" aria-label="Sequence diagram. Logging in: the browser posts to /api/login, the gateway forwards to Auth, Auth finds the user in auth_db, checks the password with bcrypt, signs a JWT and returns it. Loading progress: the browser sends GET /api/progress with the token, the gateway forwards to Progress, which checks the token and owner, then calls Task and Quiz in parallel with a 3 second timeout. Task counts tasks in task_db, Quiz reads scores from quiz_db. If Quiz is down, Progress still returns task numbers and marks scores unavailable.">
+          <defs>
+            <marker id="f2-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path class="ah" d="M0,0 L10,5 L0,10 z"/>
+            </marker>
+          </defs>
+
+          <!-- Lifelines -->
+          <path class="life" d="M80 56 V740 M270 56 V740 M430 56 V740 M600 56 V740 M840 56 V740 M1000 56 V740 M1150 56 V740"/>
+
+          <!-- Participants -->
+          <rect class="b-plain" x="14" y="14" width="132" height="42" rx="6"/>
+          <text x="80" y="40" class="tb mid c-navy">Browser</text>
+          <rect class="b-gw" x="204" y="14" width="132" height="42" rx="6"/>
+          <text x="270" y="40" class="tb mid c-gw">Gateway</text>
+          <rect class="b-auth" x="364" y="14" width="132" height="42" rx="6"/>
+          <text x="430" y="40" class="tb mid c-auth">Auth</text>
+          <rect class="b-prog" x="534" y="14" width="132" height="42" rx="6"/>
+          <text x="600" y="40" class="tb mid c-prog">Progress</text>
+          <rect class="b-task" x="774" y="14" width="132" height="42" rx="6"/>
+          <text x="840" y="40" class="tb mid c-task">Task</text>
+          <rect class="b-quiz" x="934" y="14" width="132" height="42" rx="6"/>
+          <text x="1000" y="40" class="tb mid c-quiz">Quiz</text>
+          <rect class="b-db" x="1084" y="14" width="132" height="42" rx="6"/>
+          <text x="1150" y="40" class="tb mid">PostgreSQL</text>
+
+          <!-- 1. Log in -->
+          <rect class="band" x="8" y="76" width="1204" height="24"/>
+          <text x="20" y="93" class="tb c-navy">1. Log in</text>
+
+          <path class="e" d="M80 122 H270" marker-end="url(#f2-arr)"/>
+          <text x="92" y="116" class="tc">POST /api/login</text>
+          <path class="e" d="M270 152 H430" marker-end="url(#f2-arr)"/>
+          <text x="282" y="146">forward</text>
+          <path class="e" d="M430 182 H1150" marker-end="url(#f2-arr)"/>
+          <text x="442" y="176">find user in auth_db</text>
+          <path class="e" d="M430 204 H464 V226 H433" marker-end="url(#f2-arr)"/>
+          <text x="472" y="220">bcrypt, sign JWT</text>
+          <path class="e e-dash" d="M430 256 H80" marker-end="url(#f2-arr)"/>
+          <text x="92" y="250">JWT and user</text>
+
+          <!-- 2. Open the Progress page -->
+          <rect class="band" x="8" y="280" width="1204" height="24"/>
+          <text x="20" y="297" class="tb c-navy">2. Open the Progress page</text>
+
+          <path class="e" d="M80 326 H270" marker-end="url(#f2-arr)"/>
+          <text x="92" y="320" class="tc">GET /api/progress/:id</text>
+          <text x="92" y="341" class="ts tm">JWT as Bearer token</text>
+          <path class="e" d="M270 362 H600" marker-end="url(#f2-arr)"/>
+          <text x="282" y="356">forward</text>
+          <path class="e" d="M600 384 H634 V406 H603" marker-end="url(#f2-arr)"/>
+          <text x="642" y="400">check JWT and owner</text>
+
+          <!-- Parallel calls -->
+          <rect class="frame" x="560" y="424" width="652" height="206"/>
+          <rect class="b-note" x="560" y="424" width="410" height="26"/>
+          <text x="572" y="442"><tspan font-weight="700">In parallel</tspan><tspan class="tm">, each call forwards the JWT, 3 s timeout</tspan></text>
+
+          <path class="e" d="M600 470 H840" marker-end="url(#f2-arr)"/>
+          <text x="612" y="464" class="tc">GET /internal/tasks/:id/summary</text>
+          <path class="e" d="M840 498 H1150" marker-end="url(#f2-arr)"/>
+          <text x="852" y="492">count tasks in task_db</text>
+          <path class="e e-dash" d="M840 526 H600" marker-end="url(#f2-arr)"/>
+          <text x="612" y="520">task summary</text>
+
+          <path class="frame-dash" d="M560 540 H1212"/>
+
+          <path class="e" d="M600 566 H1000" marker-end="url(#f2-arr)"/>
+          <text x="612" y="560" class="tc">GET /internal/scores/:id</text>
+          <path class="e" d="M1000 594 H1150" marker-end="url(#f2-arr)"/>
+          <text x="1012" y="588">scores in quiz_db</text>
+          <path class="e e-dash" d="M1000 620 H600" marker-end="url(#f2-arr)"/>
+          <text x="612" y="614">scores</text>
+
+          <!-- Degradation note -->
+          <rect class="b-note" x="616" y="648" width="448" height="48" rx="4"/>
+          <text x="632" y="668">If Quiz is down or slow, Progress still returns the task numbers</text>
+          <text x="632" y="686">and marks the scores as unavailable.</text>
+
+          <path class="e e-dash" d="M600 720 H80" marker-end="url(#f2-arr)"/>
+          <text x="92" y="714">progress numbers</text>
+        </svg>
+      </div>
+      <figcaption>Solid arrows are requests and dashed arrows are replies. For simplicity, replies are drawn straight to the browser; in practice they pass back through the gateway.</figcaption>
+    </figure>
+  </section>
+
+  <section aria-labelledby="h-deploy">
+    <h2 id="h-deploy">Where it runs</h2>
+    <p class="sub">The same services in three environments. Rows line up so you can compare each layer across them.</p>
+    <figure>
+      <div class="scroll">
+        <svg class="d" viewBox="0 0 1220 448" role="img" aria-label="Three deployments compared. Local Docker Compose: nginx gateway, five service containers, a PostgreSQL container with three databases. Azure Container Apps, now stopped: nginx frontend, one Express backend, a PostgreSQL container without a volume. Vercel and Neon, live: Vercel CDN serves the React app and rewrites /api to one serverless function that runs all five services, backed by Neon Postgres; the AI study plan is off there.">
+          <defs>
+            <marker id="f3-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path class="ah" d="M0,0 L10,5 L0,10 z"/>
+            </marker>
+          </defs>
+
+          <path class="sep" d="M409 20 V434 M811 20 V434"/>
+
+          <!-- Column 1: local -->
+          <text x="24" y="36" class="th">Local, Docker Compose</text>
+          <circle class="st-local" cx="29" cy="55" r="5"/>
+          <text x="40" y="59" class="tm">runs on your computer, branch main</text>
+
+          <rect class="b-plain" x="98" y="80" width="220" height="34" rx="6"/>
+          <text x="208" y="102" class="mid">Browser, localhost:3000</text>
+          <path class="e" d="M208 114 V143" marker-end="url(#f3-arr)"/>
+
+          <rect class="b-gw" x="48" y="146" width="320" height="56" rx="6"/>
+          <text x="208" y="168" class="tb mid c-gw">ssp-frontend: nginx</text>
+          <text x="208" y="188" class="mid">React app and API gateway, routes by path</text>
+          <path class="e" d="M208 202 V231" marker-end="url(#f3-arr)"/>
+          <text x="216" y="222" class="ts tm">/api/…</text>
+
+          <rect class="b-group" x="32" y="234" width="352" height="112" rx="6"/>
+          <text x="46" y="256" class="tb">5 containers, one per service</text>
+          <rect class="b-auth" x="41" y="268" width="62" height="28" rx="4"/>
+          <text x="72" y="286" class="mid c-auth" font-weight="700">Auth</text>
+          <rect class="b-task" x="109" y="268" width="62" height="28" rx="4"/>
+          <text x="140" y="286" class="mid c-task" font-weight="700">Task</text>
+          <rect class="b-quiz" x="177" y="268" width="62" height="28" rx="4"/>
+          <text x="208" y="286" class="mid c-quiz" font-weight="700">Quiz</text>
+          <rect class="b-prog" x="245" y="268" width="62" height="28" rx="4"/>
+          <text x="276" y="286" class="mid c-prog" font-weight="700">Progress</text>
+          <rect class="b-ai" x="313" y="268" width="62" height="28" rx="4"/>
+          <text x="344" y="286" class="mid c-ai" font-weight="700">AI</text>
+          <text x="46" y="320" class="ts tm">AI asks Ollama on the host for the study plan and tips</text>
+          <path class="e" d="M208 346 V375" marker-end="url(#f3-arr)"/>
+          <text x="216" y="366" class="ts tm">SQL</text>
+
+          <rect class="b-db" x="32" y="378" width="352" height="56" rx="6"/>
+          <text x="208" y="400" class="tb mid">ssp-db: PostgreSQL 16 container</text>
+          <text x="208" y="420" class="mid tm">auth_db, task_db, quiz_db, in volume ssp-db-data</text>
+
+          <!-- Column 2: Azure -->
+          <text x="426" y="36" class="th">Azure Container Apps</text>
+          <circle class="st-off" cx="431" cy="55" r="5"/>
+          <text x="442" y="59" class="tm">stopped (site returns 404), earlier version</text>
+
+          <rect class="b-plain" x="500" y="80" width="220" height="34" rx="6"/>
+          <text x="610" y="102" class="mid">Browser, HTTPS</text>
+          <path class="e" d="M610 114 V143" marker-end="url(#f3-arr)"/>
+
+          <rect class="b-gw" x="450" y="146" width="320" height="56" rx="6"/>
+          <text x="610" y="168" class="tb mid c-gw">ssp-frontend: nginx</text>
+          <text x="610" y="188" class="mid">React app, sends all of /api/ to the backend</text>
+          <path class="e" d="M610 202 V231" marker-end="url(#f3-arr)"/>
+          <text x="618" y="222" class="ts tm">/api/…</text>
+
+          <rect class="b-group" x="434" y="234" width="352" height="112" rx="6"/>
+          <text x="448" y="256" class="tb">1 backend container</text>
+          <rect class="b-plain" x="443" y="268" width="334" height="28" rx="4"/>
+          <text x="610" y="286" class="mid c-navy" font-weight="700">ssp-backend: one Express app with every route</text>
+          <text x="448" y="320" class="ts tm">frontend and backend both have external HTTPS ingress</text>
+          <path class="e" d="M610 346 V375" marker-end="url(#f3-arr)"/>
+          <text x="618" y="366" class="ts tm">SQL</text>
+
+          <rect class="b-db" x="434" y="378" width="352" height="56" rx="6"/>
+          <text x="610" y="400" class="tb mid">ssp-db: postgres:16-alpine container</text>
+          <text x="610" y="420" class="mid tm">internal TCP 5432, no volume: a restart empties it</text>
+
+          <!-- Column 3: Vercel + Neon -->
+          <text x="828" y="36" class="th">Vercel and Neon</text>
+          <circle class="st-live" cx="833" cy="55" r="5"/>
+          <text x="844" y="59" class="tm">live on the free tier, branch vercel-deploy</text>
+
+          <rect class="b-plain" x="902" y="80" width="220" height="34" rx="6"/>
+          <text x="1012" y="102" class="mid">Browser, HTTPS</text>
+          <path class="e" d="M1012 114 V143" marker-end="url(#f3-arr)"/>
+
+          <rect class="b-gw" x="852" y="146" width="320" height="56" rx="6"/>
+          <text x="1012" y="168" class="tb mid c-gw">Vercel CDN</text>
+          <text x="1012" y="188" class="mid">React app, rewrites /api/* to the function</text>
+          <path class="e" d="M1012 202 V231" marker-end="url(#f3-arr)"/>
+          <text x="1020" y="222" class="ts tm">/api/…</text>
+
+          <rect class="b-group" x="836" y="234" width="352" height="112" rx="6"/>
+          <text x="850" y="256" class="tb">1 serverless function, api/index.js</text>
+          <rect class="b-auth" x="845" y="268" width="62" height="28" rx="4"/>
+          <text x="876" y="286" class="mid c-auth" font-weight="700">Auth</text>
+          <rect class="b-task" x="913" y="268" width="62" height="28" rx="4"/>
+          <text x="944" y="286" class="mid c-task" font-weight="700">Task</text>
+          <rect class="b-quiz" x="981" y="268" width="62" height="28" rx="4"/>
+          <text x="1012" y="286" class="mid c-quiz" font-weight="700">Quiz</text>
+          <rect class="b-prog" x="1049" y="268" width="62" height="28" rx="4"/>
+          <text x="1080" y="286" class="mid c-prog" font-weight="700">Progress</text>
+          <rect class="b-off" x="1117" y="268" width="62" height="28" rx="4"/>
+          <text x="1148" y="286" class="mid tm" font-weight="700">AI</text>
+          <text x="850" y="318" class="ts tm">Progress and AI call Task and Quiz on 127.0.0.1</text>
+          <text x="850" y="334" class="ts tm">no Ollama: AI study plan is off, tips use rules</text>
+          <path class="e" d="M1012 346 V375" marker-end="url(#f3-arr)"/>
+          <text x="1020" y="366" class="ts tm">SQL</text>
+
+          <rect class="b-db" x="836" y="378" width="352" height="56" rx="6"/>
+          <text x="1012" y="400" class="tb mid">Neon Postgres (managed)</text>
+          <text x="1012" y="420" class="mid tm">auth_db, task_db, quiz_db</text>
+        </svg>
+      </div>
+      <figcaption>Locally each service is its own container. On Vercel all five run inside one serverless function but still call each other over HTTP, so the service code is the same. Azure still holds the earlier three-container version with a single backend; moving it to the microservice design is listed as planned work in <code>docs/deployment/azure.md</code>.</figcaption>
+    </figure>
+  </section>
+</main>
+</body>
+</html>

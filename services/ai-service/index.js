@@ -7,7 +7,7 @@
 // plan says so and the tips fall back to simpler ones written in code; this
 // service itself stays healthy so the rest of the app is not affected.
 import "dotenv/config";
-import { createService, startService } from "../shared/app.js";
+import { createService, isMain, startService } from "../shared/app.js";
 import { requireAuth } from "../shared/auth.js";
 import { callService } from "../shared/call-service.js";
 import { AiError, chatJson } from "./ollama.js";
@@ -33,12 +33,13 @@ import {
 
 const OLLAMA_URL = (process.env.OLLAMA_URL || "http://localhost:11434").replace(/\/+$/, "");
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || "qwen2.5:7b";
-const TASK_SERVICE_URL = process.env.TASK_SERVICE_URL || "http://localhost:4002";
-const QUIZ_SERVICE_URL = process.env.QUIZ_SERVICE_URL || "http://localhost:4003";
+// Read on each request: the combined Vercel function sets them after it starts.
+const taskServiceUrl = () => process.env.TASK_SERVICE_URL || "http://localhost:4002";
+const quizServiceUrl = () => process.env.QUIZ_SERVICE_URL || "http://localhost:4003";
 const limiter = createRateLimiter({ limit: 5, windowMs: 60_000 });
 const tipsLimiter = createRateLimiter({ limit: 10, windowMs: 60_000 });
 const tipsCache = createTipsCache({ ttlMs: 6 * 60 * 60_000, max: 1000 });
-const app = createService();
+const app = createService("ai-service");
 
 app.post("/api/ai/study-plan", requireAuth, async (req, res) => {
   const { goal, today } = req.body || {};
@@ -81,8 +82,8 @@ app.get("/api/ai/study-tips", requireAuth, async (req, res) => {
   const id = encodeURIComponent(userId);
   const authorization = req.headers.authorization;
   const [tasks, scores] = await Promise.allSettled([
-    callService(`${TASK_SERVICE_URL}/api/tasks/${id}`, authorization),
-    callService(`${QUIZ_SERVICE_URL}/internal/scores/${id}`, authorization),
+    callService(`${taskServiceUrl()}/api/tasks/${id}`, authorization),
+    callService(`${quizServiceUrl()}/internal/scores/${id}`, authorization),
   ]);
   if (tasks.status === "rejected") {
     console.error("[ai-service] task-service unavailable:", tasks.reason.message);
@@ -125,8 +126,11 @@ app.get("/api/ai/study-tips", requireAuth, async (req, res) => {
   }
 });
 
-startService(app, {
+// Imported by the combined Vercel function (api/index.js); started on its own
+// when run with `node ai-service/index.js`.
+export const service = {
+  app,
   name: "ai-service",
-  port: Number(process.env.PORT) || 4005,
   init: () => console.log(`ai-service using Ollama at ${OLLAMA_URL} with model ${OLLAMA_MODEL}`),
-});
+};
+if (isMain(import.meta.url)) startService(app, { ...service, port: Number(process.env.PORT) || 4005 });
