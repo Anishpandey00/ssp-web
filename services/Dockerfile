@@ -1,7 +1,7 @@
 # One image per service: build with --build-arg SERVICE=auth-service (or
 # task-service, quiz-service, progress-service). Each image holds the shared
 # code plus only its own service folder.
-FROM node:22-alpine
+FROM node:25-alpine
 # Links the images published to GitHub Container Registry to this repository.
 LABEL org.opencontainers.image.source="https://github.com/Anishpandey00/ssp-web"
 
